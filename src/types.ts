@@ -65,6 +65,17 @@ export const FindingSchema = z.object({
   potentialSeverity: SeveritySchema.optional(),
   /** For low-confidence findings: a concrete step to check whether it's real. */
   verifyHint: z.string().optional(),
+  /**
+   * Extra hardening, not a hole (e.g. missing security headers). Shown in a
+   * collapsed "Good to have" section, kept out of every urgent list and alert,
+   * and graded so it alone can never pull a grade below B.
+   */
+  goodToHave: z.boolean().optional(),
+  /**
+   * For the grouped security-headers finding: each missing header and what it
+   * stops. Public (no fix content); the values and host snippets live in `fix`.
+   */
+  headers: z.array(z.object({ name: z.string(), stops: z.string() })).optional(),
   mode: ModeSchema,
   /** Where this finding came from: our own engine, or an external tool. */
   source: z.enum(['native', 'semgrep', 'gitleaks', 'osv-scanner']).default('native'),
@@ -103,6 +114,8 @@ export const CountsSchema = z.object({
   low: z.number().int(),
   info: z.number().int(),
   passed: z.number().int(),
+  /** "Good to have" hardening findings, counted apart from the severities above. */
+  goodToHave: z.number().int().optional(),
 });
 export type Counts = z.infer<typeof CountsSchema>;
 

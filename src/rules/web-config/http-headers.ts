@@ -1,13 +1,5 @@
 import type { Rule, Finding, ScanContext } from '../../types.js';
-
-const REQUIRED: { header: string; label: string; sev: Finding['severity']; pass: string }[] = [
-  { header: 'content-security-policy', label: 'Content-Security-Policy', sev: 'medium', pass: 'Content-Security-Policy is set' },
-  { header: 'strict-transport-security', label: 'Strict-Transport-Security (HSTS)', sev: 'medium', pass: 'HTTPS is enforced (HSTS)' },
-  { header: 'x-frame-options', label: 'X-Frame-Options', sev: 'medium', pass: 'Clickjacking protection is on (X-Frame-Options)' },
-  { header: 'x-content-type-options', label: 'X-Content-Type-Options', sev: 'low', pass: 'MIME-sniffing protection is on' },
-  { header: 'referrer-policy', label: 'Referrer-Policy', sev: 'low', pass: 'Referrer-Policy is set' },
-  { header: 'permissions-policy', label: 'Permissions-Policy', sev: 'low', pass: 'Permissions-Policy is set' },
-];
+import { SECURITY_HEADERS, securityHeadersFinding } from './security-headers.js';
 
 /** Black-box: which recommended security headers are missing from the live response. */
 export const httpHeaders: Rule = {
@@ -21,35 +13,23 @@ export const httpHeaders: Rule = {
 
     // CSP frame-ancestors is the modern replacement for X-Frame-Options.
     const frameAncestors = /frame-ancestors/i.test(http.headers['content-security-policy'] ?? '');
-    for (const r of REQUIRED) {
-      const covered = r.header === 'x-frame-options' && frameAncestors;
-      if (!(r.header in http.headers) && !covered) {
-        out.push({
-          ruleId: `WEB_CONFIG_MISSING_${r.header.toUpperCase().replace(/-/g, '_')}`,
-          category: 'web_config',
-          severity: r.sev,
-          cwe: 'CWE-693',
-          owasp: 'A05:2021',
-          title: `Missing security header: ${r.label}`,
-          whyItMatters: `The ${r.label} header helps block a class of common web attacks; your site doesn’t send it.`,
-          location: { url: http.baseUrl },
-          fix: `Set the ${r.label} response header on all routes.`,
-          fixPrompt: `Configure your server/framework to send the ${r.label} security header on every response.`,
-          confidence: 'high',
-          mode: 'blackbox',
-          source: 'native',
-        });
-      } else {
-        // The header IS present — a positive result to show the user.
+    const missing = SECURITY_HEADERS.filter((h) => {
+      const present = h.header in http.headers || (h.header === 'x-frame-options' && frameAncestors);
+      if (present) {
+        // The header IS present: a positive result to show the user.
         ctx.reportPass?.({
-          id: `PASS_WEB_CONFIG_${r.header.toUpperCase().replace(/-/g, '_')}`,
+          id: `PASS_WEB_CONFIG_${h.header.toUpperCase().replace(/-/g, '_')}`,
           category: 'web_config',
-          title: r.pass,
-          detail: `Your site sends the ${r.label} response header.`,
+          title: h.pass,
+          detail: `Your site sends the ${h.label} response header.`,
           mode: 'blackbox',
         });
       }
-    }
+      return !present;
+    });
+    // All missing headers are ONE low "Good to have" finding, never one per header.
+    const grouped = securityHeadersFinding(missing, { url: http.baseUrl }, 'blackbox');
+    if (grouped) out.push(grouped);
 
     // Cookies without HttpOnly/Secure/SameSite.
     for (const cookie of http.cookies) {

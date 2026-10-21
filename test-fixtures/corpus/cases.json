@@ -427,13 +427,8 @@
     },
     "expect": [
       {
-        "ruleId": "WEB_CONFIG_MISSING_CONTENT_SECURITY_POLICY",
-        "minSeverity": "medium",
-        "minConfidence": "high"
-      },
-      {
-        "ruleId": "WEB_CONFIG_MISSING_STRICT_TRANSPORT_SECURITY",
-        "minSeverity": "medium",
+        "ruleId": "WEB_CONFIG_SECURITY_HEADERS",
+        "minSeverity": "low",
         "minConfidence": "high"
       }
     ]

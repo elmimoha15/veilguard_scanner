@@ -3,6 +3,7 @@ export * from './types.js';
 export { detectTargetType, buildContext } from './engine/recon.js';
 export { runScan, findingId, dependencyCoverage, DEPS_UNSUPPORTED_NOTE, DEPS_MISSING_NOTE, type RunOptions, type ScanProgress } from './engine/runner.js';
 export { grade } from './engine/grade.js';
+export { SECURITY_HEADERS_RULE_ID } from './rules/web-config/security-headers.js';
 export { suppress } from './engine/suppress.js';
 export { classifySecret } from './engine/secret-matrix.js';
 export { rules } from './rules/index.js';

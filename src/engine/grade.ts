@@ -25,17 +25,42 @@ function isConfirmed(f: Finding): boolean {
   return f.confidence !== 'low';
 }
 
+/**
+ * "Good to have" hardening (e.g. missing security headers) together costs at
+ * most this many points, however many there are.
+ */
+export const GOOD_TO_HAVE_MAX_POINTS = 2;
+
+/** Severity counts. "Good to have" findings are counted apart, never as a severity. */
 export function countBySeverity(findings: Finding[]): Counts {
-  const counts: Counts = { critical: 0, high: 0, medium: 0, low: 0, info: 0, passed: 0 };
-  for (const f of findings) counts[f.severity]++;
+  // goodToHave is always written (even 0) so a merge-write never leaves a stale count.
+  const counts: Counts = { critical: 0, high: 0, medium: 0, low: 0, info: 0, passed: 0, goodToHave: 0 };
+  for (const f of findings) {
+    if (f.goodToHave) counts.goodToHave!++;
+    else counts[f.severity]++;
+  }
   return counts;
 }
 
-/** Weighted score, floored at 0. Weight = severity × confidence multiplier. */
-export function computeScore(findings: Finding[]): number {
+/** Weighted score of the real issues, floored at 0. Weight = severity × confidence multiplier. */
+function coreScore(findings: Finding[]): number {
   let score = 100;
-  for (const f of findings) score -= WEIGHTS[f.severity] * CONF_MULT[f.confidence];
+  for (const f of findings) if (!f.goodToHave) score -= WEIGHTS[f.severity] * CONF_MULT[f.confidence];
   return Math.max(0, Math.round(score));
+}
+
+/**
+ * Weighted score. "Good to have" findings cost at most GOOD_TO_HAVE_MAX_POINTS
+ * in total, can never pull the score below the B line (75) on their own, and
+ * never move a score that is already below it.
+ */
+export function computeScore(findings: Finding[]): number {
+  const core = coreScore(findings);
+  let extra = 0;
+  for (const f of findings) if (f.goodToHave) extra += WEIGHTS[f.severity] * CONF_MULT[f.confidence];
+  extra = Math.min(GOOD_TO_HAVE_MAX_POINTS, Math.round(extra));
+  if (core < 75) return core;
+  return Math.max(75, core - extra);
 }
 
 /**

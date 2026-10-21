@@ -14,11 +14,11 @@ describe('WEB_CONFIG (next.config)', () => {
     });
     const ids = (await nextConfig.run(ctx)).map((f) => f.ruleId);
     expect(ids).toContain('WEB_CONFIG_CORS_WILDCARD_CREDENTIALS');
-    expect(ids).toContain('WEB_CONFIG_MISSING_SECURITY_HEADERS');
+    expect(ids).toContain('WEB_CONFIG_SECURITY_HEADERS');
   });
   it('does not flag a config with full security headers and no wildcard CORS', async () => {
     const ctx = makeRepoContext({
-      'next.config.js': `module.exports = { async headers(){ return [{ source:'/:p*', headers:[{key:'Content-Security-Policy',value:"default-src 'self'"},{key:'Strict-Transport-Security',value:'max-age=1'},{key:'X-Frame-Options',value:'DENY'}] }] } }`,
+      'next.config.js': `module.exports = { async headers(){ return [{ source:'/:p*', headers:[{key:'Content-Security-Policy',value:"default-src 'self'"},{key:'Strict-Transport-Security',value:'max-age=1'},{key:'X-Frame-Options',value:'DENY'},{key:'X-Content-Type-Options',value:'nosniff'},{key:'Referrer-Policy',value:'no-referrer'},{key:'Permissions-Policy',value:'camera=()'}] }] } }`,
     });
     expect((await nextConfig.run(ctx)).length).toBe(0);
   });

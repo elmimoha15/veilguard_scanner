@@ -1,17 +1,14 @@
 import type { Rule, Finding, ScanContext } from '../../types.js';
+import { SECURITY_HEADERS, securityHeadersFinding } from './security-headers.js';
 
-const HEADER_NAMES = [
-  'content-security-policy',
-  'strict-transport-security',
-  'x-frame-options',
-  'x-content-type-options',
-  'referrer-policy',
-  'permissions-policy',
-];
+/** Hosting configs that can set response headers (any of them counts as "configured here"). */
+const HOSTING_HEADER_FILES = /(^|\/)(vercel\.json|netlify\.toml|_headers|firebase\.json)$/;
+/** Code that sets headers at runtime: Next middleware, or a server's own header calls. */
+const RUNTIME_HEADER_FILES = /(^|\/)(middleware|proxy|server|app|index)\.(ts|js|mjs|cjs)$/;
 
 /**
  * White-box config review of next.config.*:
- *  - no security headers configured,
+ *  - recommended security headers not set anywhere (one grouped "Good to have" finding),
  *  - wildcard CORS combined with credentials.
  */
 export const nextConfig: Rule = {
@@ -90,29 +87,21 @@ export const nextConfig: Rule = {
       }
     }
 
-    // Missing security headers in next.config.
-    if (configPath) {
-      const content = repo.readFile(configPath) ?? '';
-      const hasHeadersFn = /async\s+headers\s*\(|headers\s*:\s*async|headers\s*\(\)\s*\{/.test(content);
-      const present = HEADER_NAMES.filter((h) => content.toLowerCase().includes(h));
-      if (!hasHeadersFn || present.length < 2) {
-        out.push({
-          ruleId: 'WEB_CONFIG_MISSING_SECURITY_HEADERS',
-          category: 'web_config',
-          severity: 'medium',
-          cwe: 'CWE-693',
-          owasp: 'A05:2021',
-          title: 'Your app doesn’t set security headers',
-          whyItMatters: 'Headers like CSP, HSTS and X-Frame-Options block common attacks (clickjacking, protocol downgrade, injection). None are configured.',
-          evidence: present.length ? `only found: ${present.join(', ')}` : 'no security headers configured',
-          location: { file: configPath },
-          fix: 'Add an async headers() function to next.config that sets Content-Security-Policy, Strict-Transport-Security, X-Frame-Options, X-Content-Type-Options, Referrer-Policy and Permissions-Policy.',
-          fixPrompt: 'Add an async headers() function to next.config that applies these security headers to all routes: Content-Security-Policy, Strict-Transport-Security (max-age >= 1 year), X-Frame-Options: DENY, X-Content-Type-Options: nosniff, Referrer-Policy, and Permissions-Policy.',
-          confidence: 'medium',
-          mode: 'whitebox',
-          source: 'native',
-        });
-      }
+    // Recommended security headers: only judged for a deployable web app (a
+    // Next config or a hosting config), and a header counts as set if ANY
+    // hosting config, middleware or server file names it (or Helmet is used,
+    // which sends them all). One grouped low finding listing what's missing.
+    const hostingFiles = repo.files.filter((f) => HOSTING_HEADER_FILES.test(f) && !/node_modules\//.test(f));
+    if (configPath || hostingFiles.length) {
+      const sources = [configPath, ...hostingFiles, ...repo.files.filter((f) => RUNTIME_HEADER_FILES.test(f) && !/node_modules\//.test(f))]
+        .filter((f): f is string => !!f)
+        .map((f) => (repo.readFile(f) ?? '').toLowerCase());
+      const helmet = sources.some((c) => /\bhelmet\s*\(/.test(c));
+      const missing = helmet ? [] : SECURITY_HEADERS.filter(
+        (h) => !sources.some((c) => c.includes(h.header) || (h.header === 'x-frame-options' && c.includes('frame-ancestors'))),
+      );
+      const grouped = securityHeadersFinding(missing, { file: configPath ?? hostingFiles[0] }, 'whitebox');
+      if (grouped) out.push(grouped);
     }
 
     return out;
