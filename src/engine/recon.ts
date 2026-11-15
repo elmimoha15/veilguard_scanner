@@ -33,6 +33,8 @@ const CONFIG_PATTERNS = {
   // Newer Supabase public key format (managed backends: Bolt/Lovable/v0 ship these).
   supabasePublishableKey: /(sb_publishable_[A-Za-z0-9_-]{10,})/,
   firebaseApiKey: /["']?apiKey["']?\s*[:=]\s*["'](AIza[0-9A-Za-z_-]{35})["']/,
+  // Firebase project id from the same public web config (identifies the project).
+  firebaseProjectId: /["']?projectId["']?\s*[:=]\s*["']([a-z0-9][a-z0-9-]{4,29})["']/,
 };
 
 /**
@@ -57,6 +59,17 @@ export function extractDiscovered(haystacks: string[]): DiscoveredConfig {
     if (!discovered.firebaseConfig) {
       const m = hay.match(CONFIG_PATTERNS.firebaseApiKey);
       if (m) discovered.firebaseConfig = { apiKey: m[1]! };
+    }
+  }
+
+  // The project id sits next to the apiKey in the public web config.
+  if (discovered.firebaseConfig) {
+    for (const hay of haystacks) {
+      const m = hay.match(CONFIG_PATTERNS.firebaseProjectId);
+      if (m) {
+        discovered.firebaseConfig.projectId = m[1]!;
+        break;
+      }
     }
   }
 

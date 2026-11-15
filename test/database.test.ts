@@ -65,6 +65,14 @@ describe('black-box Supabase detection (recon)', () => {
     expect(d.supabaseAnonKey).toBe(pub);
   });
 
+  it('extracts the Firebase project id alongside the public apiKey', () => {
+    const bundle = 'const firebaseConfig={apiKey:"AIzaSyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q",authDomain:"my-shop-1a2b.firebaseapp.com",projectId:"my-shop-1a2b"}';
+    const d = extractDiscovered([bundle]);
+    expect(d.firebaseConfig).toEqual({ apiKey: 'AIzaSyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q', projectId: 'my-shop-1a2b' });
+    // No apiKey → no Firebase config, even if a projectId-like string exists.
+    expect(extractDiscovered(['{projectId:"other-thing-9"}']).firebaseConfig).toBeUndefined();
+  });
+
   it('does not surface a key when there is no Supabase URL', () => {
     const d = extractDiscovered([`const token="${ANON_JWT}"; // no supabase here`]);
     expect(d.supabaseUrl).toBeUndefined();
