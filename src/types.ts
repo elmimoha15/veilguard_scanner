@@ -84,7 +84,7 @@ export const FindingSchema = z.object({
   headers: z.array(z.object({ name: z.string(), stops: z.string() })).optional(),
   mode: ModeSchema,
   /** Where this finding came from: our own engine, or an external tool. */
-  source: z.enum(['native', 'semgrep', 'gitleaks', 'osv-scanner']).default('native'),
+  source: z.enum(['native', 'semgrep', 'gitleaks', 'osv-scanner', 'splinter']).default('native'),
 });
 export type Finding = z.infer<typeof FindingSchema>;
 
