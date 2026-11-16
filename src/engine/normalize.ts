@@ -151,6 +151,29 @@ function maxVersion(versions: string[]): string | null {
 }
 
 /**
+ * OSV data licensing: each source has its own license. We only use advisories
+ * from app-package sources whose license allows commercial use with credit
+ * (GitHub Advisory Database CC-BY 4.0, PyPA CC-BY 4.0, Go CC-BY 4.0, RustSec
+ * CC0, OpenSSF malicious packages, OSV). Operating-system feeds such as
+ * Chainguard/Wolfi (CC-BY-NC-ND) and Ubuntu/Alpine (CC-BY-SA) are dropped; they
+ * never describe an AI-built web app's packages anyway.
+ */
+const APP_ECOSYSTEMS = new Set(['npm', 'PyPI', 'Go', 'crates.io', 'RubyGems', 'Packagist', 'Maven', 'NuGet', 'Pub', 'Hex', 'Hackage', 'CRAN', 'SwiftURL']);
+const ALLOWED_SOURCES: { prefix: string; credit: string }[] = [
+  { prefix: 'GHSA-', credit: 'GitHub Advisory Database (CC-BY 4.0)' },
+  { prefix: 'PYSEC-', credit: 'PyPA Advisory Database (CC-BY 4.0)' },
+  { prefix: 'GO-', credit: 'Go Vulnerability Database (CC-BY 4.0)' },
+  { prefix: 'RUSTSEC-', credit: 'RustSec Advisory Database (CC0)' },
+  { prefix: 'MAL-', credit: 'OpenSSF Malicious Packages (Apache-2.0)' },
+  { prefix: 'OSV-', credit: 'OSV.dev' },
+];
+const sourceOf = (id: string) => ALLOWED_SOURCES.find((s) => id.startsWith(s.prefix));
+/** True when this advisory may be shown: an app ecosystem and a commercially usable source. */
+export function osvAdvisoryAllowed(id: string, ecosystem: string | undefined): boolean {
+  return !!ecosystem && APP_ECOSYSTEMS.has(ecosystem) && !!sourceOf(id);
+}
+
+/**
  * osv-scanner JSON → dependency Findings, GROUPED to one finding per vulnerable
  * package (a modern Next.js app can match dozens of advisories — one finding per
  * advisory is unusable). Severity is the worst advisory; the fix upgrades to the
@@ -162,7 +185,8 @@ export function normalizeOsv(raw: string | null): Finding[] {
   const findings: Finding[] = [];
   for (const res of data.results) {
     for (const pkg of res.packages ?? []) {
-      const vulns = pkg.vulnerabilities ?? [];
+      const ecosystem: string | undefined = pkg.package?.ecosystem;
+      const vulns = (pkg.vulnerabilities ?? []).filter((v: any) => osvAdvisoryAllowed(String(v.id ?? ''), ecosystem));
       if (vulns.length === 0) continue;
       const name = pkg.package?.name ?? 'dependency';
       const version = pkg.package?.version ?? 'unknown';
@@ -212,6 +236,7 @@ export function normalizeOsv(raw: string | null): Finding[] {
         confidence: 'high',
         mode: 'whitebox',
         source: 'osv-scanner',
+        credit: `Vulnerability data: ${[...new Set(ids.map((i: string) => sourceOf(i)?.credit).filter(Boolean))].join(', ')}`,
       });
     }
   }

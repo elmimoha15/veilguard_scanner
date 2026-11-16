@@ -72,6 +72,12 @@ export const FindingSchema = z.object({
    */
   goodToHave: z.boolean().optional(),
   /**
+   * Credit for third-party data shown with this finding (e.g. the advisory
+   * database a dependency finding comes from). Shown next to the finding in the
+   * app and PDF, as the data's license asks.
+   */
+  credit: z.string().optional(),
+  /**
    * For the grouped security-headers finding: each missing header and what it
    * stops. Public (no fix content); the values and host snippets live in `fix`.
    */
@@ -239,5 +245,11 @@ export interface Rule {
   id: string;
   category: Category;
   mode: 'blackbox' | 'whitebox' | 'both';
+  /**
+   * Sends requests to the app's DATABASE (not just the website). Such rules never
+   * run unless the caller opts in with `allowLiveDatabaseProbes`; the free scan
+   * only checks what the site publicly serves.
+   */
+  probesLiveDatabase?: boolean;
   run(ctx: ScanContext): Promise<Finding[]>;
 }

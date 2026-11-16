@@ -75,3 +75,28 @@ describe('normalizeOsv — grouped per package', () => {
     expect(minimist!.fix).toContain('1.2.6');
   });
 });
+
+describe('normalizeOsv: data licensing', () => {
+  const mixed = JSON.stringify({
+    results: [{
+      packages: [
+        { package: { name: 'next', version: '14.0.0', ecosystem: 'npm' }, vulnerabilities: [
+          { id: 'GHSA-aaaa-bbbb-cccc', database_specific: { severity: 'HIGH' } },
+          { id: 'CGA-xxxx-yyyy', database_specific: { severity: 'CRITICAL' } },
+        ] },
+        { package: { name: 'openssl', version: '3.0.0', ecosystem: 'Wolfi' }, vulnerabilities: [{ id: 'CGA-1111-2222', database_specific: { severity: 'CRITICAL' } }] },
+        { package: { name: 'curl', version: '7.0', ecosystem: 'Ubuntu:22.04' }, vulnerabilities: [{ id: 'UBUNTU-CVE-2024-1', database_specific: { severity: 'HIGH' } }] },
+      ],
+    }],
+  });
+  const fs = normalizeOsv(mixed);
+  it('drops advisories from non-commercial or share-alike sources and OS ecosystems', () => {
+    expect(fs).toHaveLength(1);
+    expect(fs[0]!.whyItMatters).toContain('GHSA-aaaa-bbbb-cccc');
+    expect(fs[0]!.whyItMatters).not.toContain('CGA-');
+    expect(fs[0]!.title).toMatch(/1 known vulnerability/);
+  });
+  it('credits the advisory database', () => {
+    expect(fs[0]!.credit).toBe('Vulnerability data: GitHub Advisory Database (CC-BY 4.0)');
+  });
+});
