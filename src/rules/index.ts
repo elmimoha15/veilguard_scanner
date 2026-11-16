@@ -24,6 +24,10 @@ import { insecureDefaults } from './ai-specific/insecure-defaults.js';
 import { publicSecretVar } from './platform/public-secret-var.js';
 import { insecureUpload } from './business-logic/insecure-upload.js';
 import { goodPractices } from './positive/good-practices.js';
+import { supabaseWriteOwnership, supabaseSelfUpgrade } from './database/supabase-ownership.js';
+import { firebaseAnySignedIn, firebaseSelfUpgrade } from './database/firebase-ownership.js';
+import { idFromRequest } from './auth/id-from-request.js';
+import { paywallNoWebhook, paywallClientSetsPaid } from './business-logic/paywall.js';
 
 /**
  * THE RULE REGISTRY. Adding a rule = import it and append it here. The runner
@@ -37,6 +41,14 @@ export const rules: Rule[] = [
   supabaseRls,
   firebaseRules,
   rlsOpenProbe,
+  // Read-based: one user reaching another user's data, and paywall skips.
+  supabaseWriteOwnership,
+  firebaseAnySignedIn,
+  idFromRequest,
+  supabaseSelfUpgrade,
+  firebaseSelfUpgrade,
+  paywallNoWebhook,
+  paywallClientSetsPaid,
   // auth
   nextjsMiddlewareCve,
   missingAuth,

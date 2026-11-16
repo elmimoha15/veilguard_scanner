@@ -604,5 +604,121 @@
   "safe/supabase-local-demo-key": {
     "kind": "safe",
     "why": "Supabase CLI's published local-dev service_role key (iss supabase-demo) is not a real credential."
+  },
+  "vulnerable/rls-insert-not-owner": {
+    "kind": "vulnerable",
+    "why": "Insert policy only checks that someone is signed in, so a user can create rows for another user.",
+    "expect": [
+      {
+        "ruleId": "DATABASE_RLS_WRITE_NOT_OWNER_CHECKED",
+        "minSeverity": "high",
+        "minConfidence": "high"
+      }
+    ]
+  },
+  "vulnerable/rls-update-reassign": {
+    "kind": "vulnerable",
+    "why": "Update policy WITH CHECK (true) lets an owner hand the row to someone else.",
+    "expect": [
+      {
+        "ruleId": "DATABASE_RLS_WRITE_NOT_OWNER_CHECKED",
+        "minSeverity": "high",
+        "minConfidence": "high"
+      }
+    ]
+  },
+  "vulnerable/paywall-self-upgrade-supabase": {
+    "kind": "vulnerable",
+    "why": "Users may update their own profile row, including plan and credits, with nothing guarding those columns.",
+    "expect": [
+      {
+        "ruleId": "PAYWALL_SELF_UPGRADE_DB",
+        "minSeverity": "high",
+        "minConfidence": "medium"
+      }
+    ]
+  },
+  "vulnerable/firebase-any-signed-in": {
+    "kind": "vulnerable",
+    "why": "Any signed-in user can read and change every message.",
+    "expect": [
+      {
+        "ruleId": "DATABASE_FIREBASE_ANY_SIGNED_IN",
+        "minSeverity": "critical",
+        "minConfidence": "high"
+      }
+    ]
+  },
+  "vulnerable/paywall-self-upgrade-firebase": {
+    "kind": "vulnerable",
+    "why": "Users may write any field of their own user document, where the app keeps isPro.",
+    "expect": [
+      {
+        "ruleId": "PAYWALL_SELF_UPGRADE_DB",
+        "minSeverity": "high",
+        "minConfidence": "medium"
+      }
+    ]
+  },
+  "vulnerable/idor-admin-by-id": {
+    "kind": "vulnerable",
+    "why": "Service-role client loads an invoice by an id from the query string with no owner check.",
+    "expect": [
+      {
+        "ruleId": "AUTH_ID_FROM_REQUEST",
+        "minSeverity": "high",
+        "minConfidence": "medium"
+      }
+    ]
+  },
+  "vulnerable/paywall-no-webhook": {
+    "kind": "vulnerable",
+    "why": "Checkout is created but no webhook ever confirms the payment.",
+    "expect": [
+      {
+        "ruleId": "PAYWALL_NO_WEBHOOK",
+        "minSeverity": "high",
+        "minConfidence": "medium"
+      }
+    ]
+  },
+  "vulnerable/paywall-client-sets-paid": {
+    "kind": "vulnerable",
+    "why": "The success page sets plan to pro from the browser.",
+    "expect": [
+      {
+        "ruleId": "PAYWALL_CLIENT_SETS_PAID",
+        "minSeverity": "high",
+        "minConfidence": "medium"
+      }
+    ]
+  },
+  "safe/rls-insert-owner": {
+    "kind": "safe",
+    "why": "Insert and update policies check auth.uid() against the owner column."
+  },
+  "safe/paywall-protected-column": {
+    "kind": "safe",
+    "why": "A trigger stops users changing plan and credits; only the service role can."
+  },
+  "safe/firebase-owner-only": {
+    "kind": "safe",
+    "why": "Messages are owner-only; a product catalog readable by signed-in users is by design."
+  },
+  "safe/paywall-firebase-limited-fields": {
+    "kind": "safe",
+    "why": "Users may only change displayName and photoURL on their own document."
+  },
+  "safe/idor-owner-filter": {
+    "kind": "safe",
+    "why": "The route checks the signed-in user and filters by user_id."
+  },
+  "safe/paywall-webhook": {
+    "kind": "safe",
+    "why": "Checkout plus a signature-verified Stripe webhook."
+  },
+  "safe/paywall-server-sets-paid": {
+    "kind": "safe",
+    "why": "The success page only reads the plan; the server sets it."
   }
 }
