@@ -108,13 +108,19 @@ export interface RunOptions {
   onFinding?: (finding: Finding) => void | Promise<void>;
   /** Called after each rule completes, with cumulative progress. Awaited. */
   onProgress?: (progress: ScanProgress) => void | Promise<void>;
+  /**
+   * Allow rules that send requests to the app's database (`probesLiveDatabase`).
+   * Off by default: database probing belongs only in a paid, connected,
+   * consented check run by the caller, never in a public URL scan.
+   */
+  allowLiveDatabaseProbes?: boolean;
 }
 
 export async function runScan(ctx: ScanContext, opts: RunOptions = {}): Promise<ScanReport> {
   const startedAt = new Date().toISOString();
   const targetType = ctx.target.type;
 
-  const applicable = rules.filter((r) => modeMatches(r.mode, targetType));
+  const applicable = rules.filter((r) => modeMatches(r.mode, targetType) && (!r.probesLiveDatabase || opts.allowLiveDatabaseProbes));
   debug(`running ${applicable.length} native rules for ${targetType} target`);
 
   // Engines add one extra "phase" to the progress total when they will run.

@@ -456,7 +456,8 @@
         "minSeverity": "critical",
         "minConfidence": "high"
       }
-    ]
+    ],
+    "allowLiveDatabaseProbes": true
   },
   "vulnerable/middleware-cve-lockfile": {
     "kind": "vulnerable",

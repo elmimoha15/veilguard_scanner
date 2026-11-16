@@ -30,6 +30,8 @@ export const rlsOpenProbe: Rule = {
   id: 'DATABASE_SUPABASE_RLS_OPEN_LIVE',
   category: 'database',
   mode: 'blackbox',
+  // Talks to the app's database: off unless the caller explicitly allows it.
+  probesLiveDatabase: true,
   async run(ctx: ScanContext): Promise<Finding[]> {
     const url = ctx.discovered?.supabaseUrl;
     const key = ctx.discovered?.supabaseAnonKey;

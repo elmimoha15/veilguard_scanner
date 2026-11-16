@@ -32,6 +32,8 @@ export interface CaseMeta {
   expect?: Expectation[];
   /** Sources whose findings this case doesn't judge (e.g. live OSV advisories). */
   ignoreSources?: Finding['source'][];
+  /** Run database-probing rules (opt-in; never on in a free URL scan). */
+  allowLiveDatabaseProbes?: boolean;
 }
 
 export const SEV_RANK: Record<Severity, number> = { info: 0, low: 1, medium: 2, high: 3, critical: 4 };
@@ -68,7 +70,7 @@ export async function scanCase(name: string, meta: CaseMeta): Promise<Finding[]>
       },
     },
   };
-  return (await runScan(ctx, { skipEngines: !ENGINES })).findings;
+  return (await runScan(ctx, { skipEngines: !ENGINES, allowLiveDatabaseProbes: meta.allowLiveDatabaseProbes })).findings;
 }
 
 /** Medium+ findings a SAFE case must never produce. */
