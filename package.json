@@ -43,8 +43,10 @@
     "@babel/parser": "^7.25.0",
     "@babel/traverse": "^7.25.0",
     "@babel/types": "^7.25.0",
+    "@firebase/eslint-plugin-security-rules": "0.0.2",
     "cheerio": "^1.0.0",
     "commander": "^12.1.0",
+    "eslint": "^9.39.5",
     "execa": "^9.3.0",
     "fast-glob": "^3.3.2",
     "zod": "^3.23.8"
@@ -53,11 +55,10 @@
     "@eslint/js": "^9.9.0",
     "@types/babel__traverse": "^7.20.6",
     "@types/node": "^20.14.0",
-    "eslint": "^9.9.0",
-    "typescript-eslint": "^8.0.0",
     "tsup": "^8.2.0",
     "tsx": "^4.17.0",
     "typescript": "^5.5.0",
+    "typescript-eslint": "^8.0.0",
     "vitest": "^2.0.0"
   }
 }

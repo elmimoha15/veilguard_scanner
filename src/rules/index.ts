@@ -4,6 +4,7 @@ import { hardcodedSecrets } from './secrets/hardcoded-secrets.js';
 import { committedEnv } from './secrets/committed-env.js';
 import { supabaseRls } from './database/supabase-rls.js';
 import { firebaseRules } from './database/firebase-rules.js';
+import { firebaseRulesLinter } from './database/firebase-rules-linter.js';
 import { rlsOpenProbe } from './database/rls-open-probe.js';
 import { nextjsMiddlewareCve } from './auth/nextjs-middleware-cve.js';
 import { missingAuth } from './auth/missing-auth.js';
@@ -40,6 +41,7 @@ export const rules: Rule[] = [
   // database
   supabaseRls,
   firebaseRules,
+  firebaseRulesLinter,
   rlsOpenProbe,
   // Read-based: one user reaching another user's data, and paywall skips.
   supabaseWriteOwnership,

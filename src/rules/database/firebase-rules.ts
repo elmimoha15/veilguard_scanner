@@ -1,11 +1,14 @@
 import type { Rule, Finding, ScanContext } from '../../types.js';
 import { safeRegexScan } from '../../engine/helpers.js';
 
-const OPEN_RULE = /allow\s+(read|write|read\s*,\s*write|get|list|create|update|delete)\s*:\s*if\s+true/gi;
+// `allow …: if true`, or `allow …;` with no condition at all (also always allowed).
+const OPS = String.raw`(?:read|write|get|list|create|update|delete)(?:\s*,\s*(?:read|write|get|list|create|update|delete))*`;
+const OPEN_RULE = new RegExp(String.raw`allow\s+${OPS}\s*(?::\s*if\s+true\b|;)`, 'gi');
 
 /**
  * White-box scan of Firebase security rules files (firestore.rules,
- * storage.rules) for wide-open `allow …: if true` grants.
+ * storage.rules) for wide-open `allow …: if true` grants, and `allow …;` with
+ * no condition (Firebase treats that as always allowed).
  */
 export const firebaseRules: Rule = {
   id: 'DATABASE_FIREBASE_RULES_OPEN',

@@ -34,3 +34,33 @@ describe('Firestore rules reader', () => {
     expect(allows).toEqual([{ path: '/users/{uid}', ops: ['read', 'update'], cond: 'request.auth.uid == uid', line: 4 }]);
   });
 });
+
+describe('Firebase rules: official parser and open grants', () => {
+  const scanRules = async (text: string) => {
+    const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { scan } = await import('../src/index.js');
+    const dir = mkdtempSync(join(tmpdir(), 'vg-fbrules-'));
+    try {
+      writeFileSync(join(dir, 'firestore.rules'), text);
+      return (await scan(dir, { skipEngines: true })).findings;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const wrap = (body: string) => `rules_version = '2';\nservice cloud.firestore {\n  match /databases/{database}/documents {\n    match /orders/{id} {\n      ${body}\n    }\n  }\n}\n`;
+
+  it('a rules file that does not parse is reported, with Firebase as the source', async () => {
+    const f = (await scanRules(wrap('allow read: if request.auth != null').replace(/\}\n$/, ''))).find((x) => x.ruleId === 'DATABASE_FIREBASE_RULES_INVALID');
+    expect(f).toMatchObject({ severity: 'medium', source: 'firebase-rules-linter' });
+  });
+  it('valid rules raise no parse finding', async () => {
+    const ids = (await scanRules(wrap('allow read: if request.auth != null && request.auth.uid == resource.data.ownerId;'))).map((x) => x.ruleId);
+    expect(ids).not.toContain('DATABASE_FIREBASE_RULES_INVALID');
+  });
+  it('`allow read, write;` with no condition is open; a conditioned allow is not', async () => {
+    expect((await scanRules(wrap('allow read, write;'))).map((x) => x.ruleId)).toContain('DATABASE_FIREBASE_RULES_OPEN');
+    expect((await scanRules(wrap('allow read: if request.auth != null && request.auth.uid == resource.data.ownerId;'))).map((x) => x.ruleId)).not.toContain('DATABASE_FIREBASE_RULES_OPEN');
+  });
+});

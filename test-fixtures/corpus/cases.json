@@ -720,5 +720,27 @@
   "safe/paywall-server-sets-paid": {
     "kind": "safe",
     "why": "The success page only reads the plan; the server sets it."
+  },
+  "vulnerable/firebase-rules-invalid": {
+    "kind": "vulnerable",
+    "why": "A rules file that does not parse never deploys, so the live rules stay whatever they were (Firebase's own parser).",
+    "expect": [
+      {
+        "ruleId": "DATABASE_FIREBASE_RULES_INVALID",
+        "minSeverity": "medium",
+        "minConfidence": "high"
+      }
+    ]
+  },
+  "vulnerable/firebase-allow-no-condition": {
+    "kind": "vulnerable",
+    "why": "`allow read, write;` with no condition is always allowed.",
+    "expect": [
+      {
+        "ruleId": "DATABASE_FIREBASE_RULES_OPEN",
+        "minSeverity": "critical",
+        "minConfidence": "high"
+      }
+    ]
   }
 }
