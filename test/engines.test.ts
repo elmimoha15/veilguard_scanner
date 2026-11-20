@@ -42,7 +42,8 @@ function git(dir: string, args: string[]): void {
   });
 }
 
-describe('external engines (gitleaks + osv-scanner)', () => {
+// Engine scans start real binaries (Opengrep alone needs about 6 s to start).
+describe('external engines (gitleaks + osv-scanner + opengrep)', { timeout: 120_000 }, () => {
   it.skipIf(!engines.gitleaks)('does NOT report public keys / example creds as critical', async () => {
     const dir = repoDir('public-keys');
     writeFileSync(
@@ -132,5 +133,22 @@ describe('external engines (gitleaks + osv-scanner)', () => {
     expect(nextUrlFindings.length).toBe(1);
     // The survivor is the richer OSV group, not the native floor.
     expect(nextDeps.every((f) => f.source === 'osv-scanner')).toBe(true);
+  });
+
+  it.skipIf(!engines.opengrep)('Opengrep runs only our rules, and a native finding of the same rule in a file wins', async () => {
+    const dir = repoDir('opengrep');
+    mkdirSync(join(dir, 'app/api/run'), { recursive: true });
+    mkdirSync(join(dir, 'lib'), { recursive: true });
+    // Native and Opengrep both see this one: reported once, by the native rule.
+    writeFileSync(join(dir, 'app/api/run/route.ts'), "import { exec } from 'child_process';\nexport async function POST(req: any) { exec(`convert ${req.body.file} out.png`); return new Response('ok'); }\n");
+    writeFileSync(join(dir, 'lib/db.js'), "const pool = require('./pool');\nasync function find(id) {\n  return pool.query('SELECT * FROM orders WHERE id = ' + id);\n}\nmodule.exports = { find };\n");
+    const report = await scan(dir, { skipEngines: false });
+    expect(report.engines.opengrep).toBe(true);
+    const cmd = report.findings.filter((f) => f.ruleId === 'INJECTION_COMMAND');
+    expect(cmd).toHaveLength(1);
+    expect(cmd[0]!.source).toBe('native');
+    expect(report.findings.filter((f) => f.ruleId === 'INJECTION_SQL' && f.location?.file === 'lib/db.js')).toHaveLength(1);
+    // Nothing that is not one of our rules.
+    expect(report.findings.filter((f) => f.source === 'opengrep').every((f) => /^(INJECTION_|AUTH_ID_FROM_REQUEST)/.test(f.ruleId))).toBe(true);
   });
 });

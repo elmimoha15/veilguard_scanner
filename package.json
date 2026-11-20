@@ -10,7 +10,7 @@
   "types": "./dist/index.d.ts",
   "files": [
     "dist/",
-    "semgrep-rules/",
+    "opengrep-rules/",
     "README.md"
   ],
   "engines": {
@@ -26,7 +26,8 @@
     "test:watch": "vitest",
     "gate": "tsx test/gate.ts",
     "gate:engines": "VG_ENGINES=1 tsx test/gate.ts",
-    "test:engines": "VG_ENGINES=1 vitest run"
+    "test:engines": "VG_ENGINES=1 vitest run",
+    "parity": "tsx test/parity.ts"
   },
   "keywords": [
     "security",

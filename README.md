@@ -6,9 +6,9 @@ This is **Slice 1** of the Veilguard backend: the core engine, as a CLI. No Fire
 
 ## Highlights
 
-- **Two modes.** URL targets get black-box recon (headers, CORS, exposed dotfiles, live Supabase RLS probing, secrets in JS bundles). Repo targets get white-box analysis (AST + SQL migration parsing + dependency CVEs + config review).
+- **Two modes.** URL targets get black-box recon (headers, CORS, exposed dotfiles, secrets in JS bundles). URL scans never send a request to a database; the live Supabase probe only runs when a caller opts in with `allowLiveDatabaseProbes` (a paid, connected, consented Launch Check). Repo targets get white-box analysis (AST + SQL migration parsing + dependency CVEs + config review).
 - **False-positive suppression is first-class.** Public-by-design values (Stripe `pk_`, Supabase anon keys, Firebase web config, PostHog/Sentry) are never reported as leaks, while real secrets (`sk_live_`, `sb_secret_`, service-account private keys, service-role JWTs) always are. See `src/engine/secret-matrix.ts`.
-- **Native-first, engines optional.** All detection runs in-process with zero external dependencies. If `semgrep`, `gitleaks`, or `osv-scanner` are on your `PATH`, the scanner detects them automatically and merges their findings in. Nothing breaks if they're missing.
+- **Native-first, engines optional.** All detection runs in-process with zero external dependencies. If `opengrep`, `gitleaks`, or `osv-scanner` are on your `PATH`, the scanner detects them automatically and merges their findings in. Nothing breaks if they're missing.
 
 ## Install
 
@@ -20,7 +20,7 @@ npm install
 
 The scanner works fully without these. Install any of them to get deeper coverage; they are auto-detected at scan time.
 
-- **Semgrep** (SAST) — `pipx install semgrep` or `python3 -m pip install semgrep` (or `brew install semgrep`).
+- **Opengrep** (code patterns, LGPL-2.1) — download a release binary from https://github.com/opengrep/opengrep/releases and put it on your `PATH`, or point `OPENGREP_BIN` at it. It runs **only our own rules** in `opengrep-rules/` (never a registry, never `--config auto`) and makes no network requests. The native rules stay on; `npm run parity` compares the two on the precision corpus.
 - **gitleaks** (secret + git-history scanning) — `brew install gitleaks`, or download a release binary from https://github.com/gitleaks/gitleaks/releases and put it on your `PATH`.
 - **osv-scanner** (dependency CVEs, Google OSV) — `brew install osv-scanner`, `go install github.com/google/osv-scanner/cmd/osv-scanner@latest`, or a release binary from https://github.com/google/osv-scanner/releases.
 
@@ -85,7 +85,7 @@ src/
   types.ts            zod schemas + types (Finding, ScanContext, ScanReport, Rule)
   engine/             recon, runner, normalize, suppress, grade, engines, ast, helpers
   rules/<category>/   one module per rule; index.ts is the registry
-semgrep-rules/        custom Semgrep rules (used only when semgrep is installed)
+opengrep-rules/       our own Opengrep rules (used only when opengrep is installed)
 test-fixtures/        vulnerable + safe sample apps
 test/                 vitest suite + gate.ts
 ```

@@ -1,0 +1,61 @@
+# Veilguard's own Opengrep rules (written by us). See injection.yaml for how
+# they are run and mapped.
+rules:
+  - id: AUTH_ID_FROM_REQUEST
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A server route loads a record by an id from the request with an admin client
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.params
+              - pattern: $REQ.body
+              - pattern: await $REQ.json()
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx|event)$
+      - pattern: searchParams
+      - pattern: params
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $Q.eq("id", $ID)
+              - pattern: $DB.collection($C).doc($ID)
+          # The admin client skips the database rules.
+          - pattern-either:
+              - pattern-inside: |
+                  $ADMIN = createClient($URL, $KEY, ...);
+                  ...
+              - pattern-inside: |
+                  import $FA from "firebase-admin";
+                  ...
+              - pattern-inside: |
+                  import { ... } from "firebase-admin/firestore";
+                  ...
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: (?i).*service_?role
+          # Filtering by the owner too is the fix.
+          - pattern-not-inside: $Q.eq("id", $ID).eq($OWNER, ...)
+          - pattern-not-inside: |
+              $X = await $CLIENT.auth.getUser(...);
+              ...
+          - pattern-not-inside: |
+              $X = await $ADMIN_AUTH.verifyIdToken(...);
+              ...
+          - focus-metavariable: $ID
+    metadata:
+      veilguard:
+        ruleId: AUTH_ID_FROM_REQUEST
+        category: auth
+        severity: high
+        confidence: medium
+        cwe: CWE-639
+        owasp: A01:2021
+        title: A server route loads records by an id from the request without checking who is asking
+        why: This route uses an admin database client, which skips your database rules, and fetches a record by an id the caller sends. Anyone can change that id and get another user's data.
+        fix: Check who is signed in first, then only return the record if it belongs to them, for example `.eq('id', id).eq('user_id', user.id)`.
+        fixPrompt: In this server route, get the signed-in user first and only return the record when it belongs to them (filter by the owner column as well as the id). If you can, use the normal user client instead of the admin or service role client so the database rules apply. Change nothing else.
+        verifyHint: If this route is only called by your own server with ids you trust, or the auth check lives in shared middleware, this is fine.

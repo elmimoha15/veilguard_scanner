@@ -1,0 +1,191 @@
+# Veilguard's own Opengrep rules (written by us, not copied from any rule
+# library). Run by the Opengrep engine on repo scans; the native rules in
+# src/rules/ stay on until this pack matches them on the precision corpus.
+#
+# Every rule is taint mode: it fires only when data from the request (query,
+# params, body, search params, form data) reaches the dangerous call.
+# metadata.veilguard holds our ruleId and wording; the normalizer reads it.
+rules:
+  - id: INJECTION_SQL
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: SQL is built by gluing request data into the query
+    mode: taint
+    pattern-sources: &request
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.params
+              - pattern: $REQ.body
+              - pattern: await $REQ.json()
+              - pattern: await $REQ.formData()
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx|event)$
+      - pattern: searchParams
+      - pattern: params
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.$METHOD($SQL, ...)
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(query|execute|raw|unsafe|\$queryRawUnsafe|\$executeRawUnsafe)$
+          - focus-metavariable: $SQL
+    metadata:
+      veilguard:
+        ruleId: INJECTION_SQL
+        category: injection
+        severity: critical
+        confidence: high
+        cwe: CWE-89
+        owasp: A03:2021
+        title: SQL is built by gluing strings together
+        why: Request data is put straight into a SQL string, so an attacker can rewrite your query (SQL injection).
+        fix: Use parameterized queries, for example `db.query(sql, [value])` or Prisma's tagged `$queryRaw`.
+        fixPrompt: Rewrite this database query to use parameterized statements so request data is passed as bound parameters, never glued into the SQL string. If using Prisma, switch $queryRawUnsafe to the tagged-template $queryRaw. Change nothing else.
+
+  # Same issue without request data in view: any value (not a constant) glued
+  # into a SQL statement that is then run.
+  - id: INJECTION_SQL_GLUED
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: SQL is built by gluing a value into the query
+    patterns:
+      - pattern-either:
+          - pattern: $DB.$METHOD("$SQL" + $X, ...)
+          - pattern: $DB.$METHOD(`...${$X}...`, ...)
+          - pattern: |
+              $V = "$SQL" + $X;
+              ...
+              $DB.$METHOD($V, ...);
+      - metavariable-regex:
+          metavariable: $METHOD
+          regex: ^(query|execute|raw|unsafe)$
+      # SCREAMING_CASE values are constants, not input.
+      - metavariable-regex:
+          metavariable: $X
+          regex: ^(?![A-Z][A-Z0-9_]*$)
+    metadata:
+      veilguard:
+        ruleId: INJECTION_SQL
+        category: injection
+        severity: critical
+        confidence: high
+        cwe: CWE-89
+        owasp: A03:2021
+        title: SQL is built by gluing strings together
+        why: Concatenating a value into a SQL string lets an attacker who controls it rewrite your query (SQL injection).
+        fix: Use parameterized queries, for example `db.query(sql, [value])` or Prisma's tagged `$queryRaw`.
+        fixPrompt: Rewrite this database query to use parameterized statements so values are passed as bound parameters, never glued into the SQL string. If using Prisma, switch $queryRawUnsafe to the tagged-template $queryRaw. Change nothing else.
+
+  - id: INJECTION_COMMAND
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A shell command is built from request data
+    mode: taint
+    pattern-sources: *request
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: exec($CMD, ...)
+              - pattern: execSync($CMD, ...)
+              - pattern: $CP.exec($CMD, ...)
+              - pattern: $CP.execSync($CMD, ...)
+          - pattern-inside: |
+              import $X from "child_process";
+              ...
+          - focus-metavariable: $CMD
+      - patterns:
+          - pattern-either:
+              - pattern: exec($CMD, ...)
+              - pattern: execSync($CMD, ...)
+              - pattern: $CP.exec($CMD, ...)
+              - pattern: $CP.execSync($CMD, ...)
+          - pattern-either:
+              - pattern-inside: |
+                  import { ... } from "child_process";
+                  ...
+              - pattern-inside: |
+                  import { ... } from "node:child_process";
+                  ...
+              - pattern-inside: |
+                  import * as $CP from "child_process";
+                  ...
+              - pattern-inside: |
+                  $CP = require("child_process");
+                  ...
+          - focus-metavariable: $CMD
+    metadata:
+      veilguard:
+        ruleId: INJECTION_COMMAND
+        category: injection
+        severity: critical
+        confidence: high
+        cwe: CWE-78
+        owasp: A03:2021
+        title: A shell command is built from untrusted input
+        why: Request data is put into a shell command, so an attacker can run their own commands on your server.
+        fix: Avoid the shell. Pass arguments as an array to execFile or spawn, and only allow values from a fixed list.
+        fixPrompt: Rewrite this to avoid the shell. Use execFile or spawn with the command and an array of arguments, and check any request value against an allowlist. Change nothing else.
+
+  - id: INJECTION_SSRF
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: The server fetches a URL the caller chooses
+    mode: taint
+    pattern-sources: *request
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: fetch($URL, ...)
+              - pattern: axios($URL, ...)
+              - pattern: axios.$M($URL, ...)
+              - pattern: got($URL, ...)
+          # A fixed host (or a relative path) with request data only in the
+          # path is an API lookup, not SSRF.
+          - metavariable-regex:
+              metavariable: $URL
+              regex: ^(?!`https?://[^/`$]+/)(?!`/)(?!["']https?://[^/"']+/)(?!["']/)
+          - focus-metavariable: $URL
+    metadata:
+      veilguard:
+        ruleId: INJECTION_SSRF
+        category: injection
+        severity: high
+        confidence: high
+        cwe: CWE-918
+        owasp: A10:2021
+        title: Your server fetches any URL a visitor sends
+        why: The request decides which address your server calls, so an attacker can make it reach internal services or cloud metadata that holds your credentials.
+        fix: Only fetch from a fixed list of hosts. Parse the URL, check its host against the list, and block private and metadata addresses.
+        fixPrompt: Before fetching, parse the URL from the request and only allow hosts from a fixed allowlist. Reject private, loopback and cloud metadata addresses. Change nothing else.
+
+  - id: INJECTION_XSS
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Request data is rendered as raw HTML
+    mode: taint
+    pattern-sources: *request
+    pattern-sinks:
+      - patterns:
+          - pattern: |
+              { __html: $HTML }
+          - pattern-inside: <$EL dangerouslySetInnerHTML={...} />
+          - focus-metavariable: $HTML
+    pattern-sanitizers:
+      - pattern: DOMPurify.sanitize(...)
+      - pattern: sanitize(...)
+      - pattern: sanitizeHtml(...)
+    metadata:
+      veilguard:
+        ruleId: INJECTION_XSS
+        category: injection
+        severity: high
+        confidence: high
+        cwe: CWE-79
+        owasp: A03:2021
+        title: Visitor input is rendered as raw HTML
+        why: Data from the URL or request is put into the page as HTML, so an attacker can send a link that runs their script in your users' browsers.
+        fix: Render it as text instead, or clean it first with DOMPurify.sanitize().
+        fixPrompt: Stop rendering this request data as raw HTML. Render it as plain text, or if HTML is really needed, clean it with DOMPurify.sanitize() first. Change nothing else.

@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { ScanContext, ScanReport, Finding, PassedCheck, Category } from '../types.js';
 import { ScanReportSchema } from '../types.js';
@@ -11,10 +11,10 @@ import { debug } from './helpers.js';
 import {
   detectEngines,
   runGitleaks,
-  runSemgrep,
+  runOpengrep,
   runOsvScanner,
 } from './engines.js';
-import { normalizeGitleaks, normalizeSemgrep, normalizeOsv } from './normalize.js';
+import { normalizeGitleaks, normalizeOpengrep, normalizeOsv } from './normalize.js';
 
 function modeMatches(ruleMode: string, targetType: 'url' | 'repo'): boolean {
   if (ruleMode === 'both') return true;
@@ -39,7 +39,7 @@ function canonicalIdentity(f: Finding): string | null {
   if (f.category === 'secrets' && f.location?.file) {
     return `secret|${f.location.file}|${f.location.line ?? ''}`;
   }
-  // The same sink reported by a native rule and semgrep is ONE issue.
+  // The same sink reported by a native rule and Opengrep is ONE issue.
   if (f.category === 'injection' && f.location?.file && f.location.line) {
     return `injection|${f.location.file}|${f.location.line}`;
   }
@@ -129,6 +129,9 @@ export async function runScan(ctx: ScanContext, opts: RunOptions = {}): Promise<
 
   const seen = new Set<string>();
   const seenIdentity = new Set<string>();
+  // Native rule + file pairs: an Opengrep finding of the same rule in the same
+  // file restates it (the line can differ by where each tool points), so it is dropped.
+  const nativeRuleFile = new Set<string>();
   const collected: SuppressibleFinding[] = [];
   // Dependency findings are held and reconciled after the engine phase (so a
   // grouped OSV finding supersedes the native advisory floor for the same
@@ -154,6 +157,11 @@ export async function runScan(ctx: ScanContext, opts: RunOptions = {}): Promise<
     if (seen.has(key)) return;
     // Cross-source dedupe: skip an engine finding that restates an issue a
     // native rule already reported (native rules run first, so they win).
+    const ruleFile = `${f.ruleId}|${f.location?.file ?? ''}`;
+    if (f.source === 'opengrep' && nativeRuleFile.has(ruleFile)) {
+      debug(`deduped ${f.ruleId} @ ${f.location?.file ?? '?'} (Opengrep) against native finding`);
+      return;
+    }
     const ident = canonicalIdentity(f);
     if (ident && seenIdentity.has(ident)) {
       debug(`deduped ${f.ruleId} @ ${f.location?.file ?? f.location?.url ?? '?'} against native finding`);
@@ -161,6 +169,7 @@ export async function runScan(ctx: ScanContext, opts: RunOptions = {}): Promise<
     }
     seen.add(key);
     if (ident) seenIdentity.add(ident);
+    if (f.source === 'native' && f.location?.file) nativeRuleFile.add(ruleFile);
     collected.push(f);
     if (opts.onFinding) await opts.onFinding(f);
   };
@@ -225,7 +234,7 @@ export async function runScan(ctx: ScanContext, opts: RunOptions = {}): Promise<
   );
 
   // 2. Optional OSS engines (repo targets only), merged in when present.
-  let engines = { semgrep: false, gitleaks: false, osvScanner: false };
+  let engines = { opengrep: false, gitleaks: false, osvScanner: false };
   if (willRunEngines && ctx.repo) {
     engines = await detectEngines();
     const root = ctx.repo.root;
@@ -233,10 +242,8 @@ export async function runScan(ctx: ScanContext, opts: RunOptions = {}): Promise<
     const engineFindings: SuppressibleFinding[] = [];
     if (engines.gitleaks) engineFindings.push(...normalizeGitleaks(await runGitleaks(root, t), root));
     if (engines.osvScanner) engineFindings.push(...normalizeOsv(await runOsvScanner(root, t)));
-    if (engines.semgrep) {
-      const rulesDir = join(fileURLToPath(new URL('../../semgrep-rules', import.meta.url)));
-      engineFindings.push(...normalizeSemgrep(await runSemgrep(root, rulesDir, t), root));
-    }
+    const rulesDir = opengrepRulesDir();
+    if (engines.opengrep && rulesDir) engineFindings.push(...normalizeOpengrep(await runOpengrep(root, rulesDir, t), root));
     await emit(engineFindings);
     const progress: ScanProgress = { done: ++done, total, phase: 'dependencies' };
     if (opts.onProgress) await opts.onProgress(progress);
@@ -308,4 +315,13 @@ export async function runScan(ctx: ScanContext, opts: RunOptions = {}): Promise<
 
 function severityRank(s: Finding['severity']): number {
   return { critical: 5, high: 4, medium: 3, low: 2, info: 1 }[s];
+}
+
+/** Our Opengrep rule pack, from src/engine (dev) or dist (built). Null if missing. */
+function opengrepRulesDir(): string | null {
+  for (const rel of ['../opengrep-rules', '../../opengrep-rules']) {
+    const dir = fileURLToPath(new URL(rel, import.meta.url));
+    if (existsSync(dir)) return dir;
+  }
+  return null;
 }

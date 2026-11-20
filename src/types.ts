@@ -84,7 +84,7 @@ export const FindingSchema = z.object({
   headers: z.array(z.object({ name: z.string(), stops: z.string() })).optional(),
   mode: ModeSchema,
   /** Where this finding came from: our own engine, or an external tool. */
-  source: z.enum(['native', 'semgrep', 'gitleaks', 'osv-scanner', 'splinter']).default('native'),
+  source: z.enum(['native', 'semgrep', 'opengrep', 'gitleaks', 'osv-scanner', 'splinter']).default('native'),
 });
 export type Finding = z.infer<typeof FindingSchema>;
 
@@ -144,7 +144,7 @@ export const ScanReportSchema = z.object({
   /** Plain-English notes about how the scan ran (e.g. coverage gaps). Never affect the grade. */
   notes: z.array(z.string()).optional(),
   engines: z.object({
-    semgrep: z.boolean(),
+    opengrep: z.boolean(),
     gitleaks: z.boolean(),
     osvScanner: z.boolean(),
   }),

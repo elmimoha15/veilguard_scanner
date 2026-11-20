@@ -5,7 +5,7 @@ import { execa } from 'execa';
 import { debug } from './helpers.js';
 
 export interface EngineAvailability {
-  semgrep: boolean;
+  opengrep: boolean;
   gitleaks: boolean;
   osvScanner: boolean;
 }
@@ -14,23 +14,35 @@ export interface EngineAvailability {
  *  big-repo scan well under the overall deep-scan timeout. */
 export const DEFAULT_ENGINE_TIMEOUT_MS = 180_000; // 3 min
 
-async function has(bin: string, args: string[] = ['--version']): Promise<boolean> {
+async function has(bin: string, args: string[] = ['--version'], timeoutMs = 5000): Promise<boolean> {
   try {
-    await execa(bin, args, { timeout: 5000 });
+    await execa(bin, args, { timeout: timeoutMs });
     return true;
   } catch {
     return false;
   }
 }
 
-/** Probe PATH for each optional engine. Never throws. */
-export async function detectEngines(): Promise<EngineAvailability> {
-  const [semgrep, gitleaks, osvScanner] = await Promise.all([
-    has('semgrep'),
+/**
+ * Probe PATH for each optional engine. Never throws. Cached per process (the
+ * installed tools don't change while it runs, and Opengrep alone takes seconds
+ * to answer); a change to OPENGREP_BIN probes again.
+ */
+let cached: { key: string; result: Promise<EngineAvailability> } | null = null;
+export function detectEngines(): Promise<EngineAvailability> {
+  const key = opengrepBin();
+  if (!cached || cached.key !== key) cached = { key, result: probeEngines() };
+  return cached.result;
+}
+
+async function probeEngines(): Promise<EngineAvailability> {
+  const [opengrep, gitleaks, osvScanner] = await Promise.all([
+    // The Opengrep binary unpacks itself on every start (about 6 s).
+    has(opengrepBin(), ['--version'], 30_000),
     has('gitleaks', ['version']),
     has('osv-scanner', ['--version']),
   ]);
-  const result = { semgrep, gitleaks, osvScanner };
+  const result = { opengrep, gitleaks, osvScanner };
   debug('engine availability', result);
   return result;
 }
@@ -98,8 +110,24 @@ export async function runGitleaks(repoRoot: string, timeoutMs?: number): Promise
   }
 }
 
-export async function runSemgrep(repoRoot: string, rulesDir: string, timeoutMs?: number): Promise<string | null> {
-  return runEngine('semgrep', ['scan', '--config', rulesDir, '--json', '--quiet', repoRoot], undefined, timeoutMs);
+/** The Opengrep binary: OPENGREP_BIN when set (tests, local dev), else `opengrep` on PATH. */
+export function opengrepBin(): string {
+  return process.env.OPENGREP_BIN || 'opengrep';
+}
+
+/**
+ * Opengrep (LGPL-2.1, run unmodified as a separate program) with OUR rule pack
+ * only: a local --config folder, never a registry or `auto`, and no version
+ * check, so it makes no network requests. Bounded per file and overall.
+ */
+export async function runOpengrep(repoRoot: string, rulesDir: string, timeoutMs?: number): Promise<string | null> {
+  const args = [
+    'scan', '--config', rulesDir, '--json', '--quiet', '--disable-version-check',
+    '--timeout', '10', '--max-target-bytes', '1000000',
+    ...['node_modules', 'dist', 'build', '.next', 'out', 'coverage', 'vendor'].flatMap((d) => ['--exclude', d]),
+    repoRoot,
+  ];
+  return runEngine(opengrepBin(), args, undefined, timeoutMs);
 }
 
 export async function runOsvScanner(repoRoot: string, timeoutMs?: number): Promise<string | null> {

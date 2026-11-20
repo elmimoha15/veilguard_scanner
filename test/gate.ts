@@ -87,7 +87,7 @@ async function main() {
   try {
     const readmePath = fileURLToPath(new URL('../README.md', import.meta.url));
     const readme = existsSync(readmePath) ? readFileSync(readmePath, 'utf8') : '';
-    const pass = ['semgrep', 'gitleaks', 'osv-scanner', 'npm test'].every((t) => readme.includes(t));
+    const pass = ['opengrep', 'gitleaks', 'osv-scanner', 'npm test'].every((t) => readme.includes(t));
     record('E', 'README documents engines + npm test', pass, pass ? 'all references present' : 'README missing engine install and/or npm test docs');
   } catch (err) {
     record('E', 'README documents engines + npm test', false, (err as Error).message);
@@ -114,6 +114,19 @@ async function main() {
   } catch (err) {
     record('F', 'Precision: safe corpus has 0 medium+ findings', false, (err as Error).message);
     record('G', 'Recall: every real vulnerability still fires', false, (err as Error).message);
+  }
+
+  // H) Opengrep rule pack matches the native rules on the corpus (when installed).
+  try {
+    const { opengrepParity } = await import('./parity.js');
+    const rows = await opengrepParity();
+    if (!rows) record('H', 'Opengrep pack matches native rules', true, 'skipped: opengrep not installed (set OPENGREP_BIN to run it)');
+    else {
+      const diff = rows.flatMap((r) => r.mismatches.map((m) => `${r.ruleId} ${m}`));
+      record('H', 'Opengrep pack matches native rules', diff.length === 0, diff.length ? diff.join('; ') : `${rows.length} rules match on every case`);
+    }
+  } catch (err) {
+    record('H', 'Opengrep pack matches native rules', false, (err as Error).message);
   }
 
   // Print summary.

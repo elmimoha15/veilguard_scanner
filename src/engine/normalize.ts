@@ -85,22 +85,37 @@ export function normalizeGitleaks(raw: string | null, root: string): Suppressibl
   return out;
 }
 
-/** Semgrep JSON → Findings (best-effort mapping of severity). */
-export function normalizeSemgrep(raw: string | null, root: string): Finding[] {
+/**
+ * Opengrep JSON → Findings. Only results from OUR rule pack are kept: each of
+ * our rules carries `metadata.veilguard` with the ruleId and wording, so a
+ * result without it (a rule we did not write) is dropped, never shown.
+ */
+export function normalizeOpengrep(raw: string | null, root: string): Finding[] {
   const data = safeJson<{ results?: any[] }>(raw);
   if (!data?.results) return [];
-  const sevMap: Record<string, Finding['severity']> = { ERROR: 'high', WARNING: 'medium', INFO: 'low' };
-  return data.results.map((r) => ({
-    ruleId: `SEMGREP_${String(r.check_id ?? 'FINDING').split('.').pop()!.toUpperCase()}`,
-    category: 'injection' as const,
-    severity: sevMap[r.extra?.severity as string] ?? 'medium',
-    title: r.extra?.message ? String(r.extra.message).slice(0, 120) : 'Semgrep finding',
-    whyItMatters: 'A code pattern matching a known-dangerous rule was found.',
-    location: { file: r.path ? relative(root, r.path) : undefined, line: r.start?.line },
-    confidence: 'medium' as const,
-    mode: 'whitebox' as const,
-    source: 'semgrep' as const,
-  }));
+  const out: Finding[] = [];
+  for (const r of data.results) {
+    const v = r.extra?.metadata?.veilguard;
+    if (!v?.ruleId || !v.title || !v.why) continue;
+    out.push({
+      ruleId: String(v.ruleId),
+      category: v.category ?? 'injection',
+      severity: v.severity ?? 'medium',
+      ...(v.cwe ? { cwe: String(v.cwe) } : {}),
+      ...(v.owasp ? { owasp: String(v.owasp) } : {}),
+      title: String(v.title),
+      whyItMatters: String(v.why),
+      evidence: String(r.extra?.lines ?? '').trim().replace(/\s+/g, ' ').slice(0, 120) || undefined,
+      location: { file: r.path ? relative(root, r.path) : undefined, line: r.start?.line },
+      ...(v.fix ? { fix: String(v.fix) } : {}),
+      ...(v.fixPrompt ? { fixPrompt: String(v.fixPrompt) } : {}),
+      ...(v.verifyHint ? { verifyHint: String(v.verifyHint) } : {}),
+      confidence: v.confidence ?? 'medium',
+      mode: 'whitebox',
+      source: 'opengrep',
+    } as Finding);
+  }
+  return out;
 }
 
 /** Map an OSV advisory to our severity band — from the advisory, not hardcoded. */
